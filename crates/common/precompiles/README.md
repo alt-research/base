@@ -62,6 +62,45 @@ stablecoin variant adds currency metadata. The security variant adds share-ratio
 batched mint and burn operations, security identifiers, and announcement
 flows that can execute internal token calls.
 
+## AltLayer devnet leanSPHINCS verifier
+
+A template rollup can enable a wallet-callable verifier at
+`0x0000000000000000000000000000000000010001`. Set `config.altPqTime` in the execution genesis and
+`alt_pq_time` in the consensus rollup JSON to the same integer L2 timestamp in seconds.
+Omission or null leaves the feature off. Zero enables it from genesis. On a historical block before
+activation, any ordinary bytecode at that address executes as before. Check the address for existing
+use before choosing to activate it.
+
+Call the address using `STATICCALL` with packed bytes `public_key[32] || message[32] || signature[7740]`.
+With at least 13,200 execution gas the result is an ABI-encoded 32-byte boolean. Bad signatures and
+wrong-sized inputs return zero. Calls below the fixed charge halt out of gas. Wallets should check the
+call status, return length and value, and bind the chain, account, nonce and operation to the signed
+digest. The gas and address are template parameters. The Geth reference is
+[PR #36137 at 937a8408](https://github.com/ethereum/go-ethereum/tree/937a84088dc0c7e6e630a47a65e1b0898107e25f/crypto/leansphincs);
+the Rust implementation uses [leanVM 17cb5cc6](https://github.com/leanEthereum/leanVM/tree/17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b/crates/lean_sphincs) without its default features.
+Our test distribution contains all 26 Geth verification cases. The Ethereum frame proposal's
+reserved `0x81a3` serves a different, claim-only interface.
+
+### Proof configuration
+
+The v1.5.6 proof loader permits mutable rollup inputs for its built-in development chain
+(`84538453`). Fixed built-in public chains reject the template timestamp. Execution genesis may
+describe a new chain ID, but adding that chain to Base's proof trust configuration requires a
+separate registration. Keep the same trusted devnet genesis and timestamp on every node.
+
+Prepare the expected public `rollupConfigHash` from the actual rollup using
+`base_proof_primitives::PerChainConfig::proof_hash`. With a timestamp present this value is
+
+```text
+keccak256(ASCII("AltLayer/Base/leanSPHINCS/v1") || legacy_config_hash[32] || timestamp_u64_big_endian[8])
+```
+
+The TEE journal and SP1 range public values both use this commitment for an opted-in devnet.
+Pin it in the verifier together with the matching guest image / verification key before accepting proofs.
+Leaving the timestamp absent preserves v1.5.6 config hashes and the contract-managed upgrade schedule.
+This interface covers the signature of an operation supplied by a wallet. Existing EOAs, sequencer
+keys, bridge keys and proof-system attestation signatures have their own migration paths.
+
 ## Usage
 
 Add the dependency to your `Cargo.toml`:

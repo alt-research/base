@@ -1,5 +1,6 @@
 use alloy_evm::{Database, EvmEnv, EvmFactory, precompiles::PrecompilesMap};
 use alloy_primitives::Address;
+use base_common_precompiles::AltPqVerifier;
 use revm::{
     Context, Inspector,
     context::{BlockEnv, DBErrorMarker, TxEnv},
@@ -21,12 +22,29 @@ use crate::{
 pub struct BaseEvmFactory {
     /// Activation registry admin address.
     activation_admin_address: Option<Address>,
+    alt_pq_time: Option<u64>,
 }
 
 impl BaseEvmFactory {
     /// Creates a new [`BaseEvmFactory`] with the given activation registry admin address.
     pub const fn new(activation_admin_address: Option<Address>) -> Self {
-        Self { activation_admin_address }
+        Self { activation_admin_address, alt_pq_time: None }
+    }
+
+    /// Enables the template verifier from this chain's configured L2 timestamp.
+    #[must_use]
+    pub const fn with_alt_pq_time(mut self, time: Option<u64>) -> Self {
+        self.alt_pq_time = time;
+        self
+    }
+
+    /// Builds the active registry for an execution or inspector path.
+    pub fn block_precompiles<DB: Database>(&self, ctx: &BaseContext<DB>) -> PrecompilesMap {
+        let mut result = ctx.precompiles_for_node(self.activation_admin_address);
+        if AltPqVerifier::active(self.alt_pq_time, ctx.block.timestamp) {
+            AltPqVerifier::install(&mut result);
+        }
+        result
     }
 
     /// Returns the activation registry admin address.
@@ -74,12 +92,10 @@ impl EvmFactory for BaseEvmFactory {
         db: DB,
         input: EvmEnv<BaseSpecId>,
     ) -> Self::Evm<DB, NoOpInspector> {
-        Context::base()
-            .with_db(db)
-            .with_block(input.block_env)
-            .with_cfg(input.cfg_env)
-            .build_base_with_activation_admin_address(self.activation_admin_address)
-            .with_inspector(NoOpInspector {})
+        let context =
+            Context::base().with_db(db).with_block(input.block_env).with_cfg(input.cfg_env);
+        let precompiles = self.block_precompiles(&context);
+        context.build_base_with_precompiles(precompiles).with_inspector(NoOpInspector {})
     }
 
     fn create_evm_with_inspector<DB: Database, I: Inspector<Self::Context<DB>>>(
@@ -88,14 +104,10 @@ impl EvmFactory for BaseEvmFactory {
         input: EvmEnv<BaseSpecId>,
         inspector: I,
     ) -> Self::Evm<DB, I> {
-        Context::base()
-            .with_db(db)
-            .with_block(input.block_env)
-            .with_cfg(input.cfg_env)
-            .build_with_inspector_and_activation_admin_address(
-                inspector,
-                self.activation_admin_address,
-            )
+        let context =
+            Context::base().with_db(db).with_block(input.block_env).with_cfg(input.cfg_env);
+        let precompiles = self.block_precompiles(&context);
+        context.build_with_inspector_and_precompiles(inspector, precompiles)
     }
 }
 

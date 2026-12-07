@@ -251,8 +251,8 @@ summary = "Storage traits and slot rules for native precompiles: Solidity-style 
 digest = "8526f9d906"
 
 ["crates/common/precompiles/README.md"]
-summary = "Per-upgrade Base precompile tables plus Beryl native precompiles (activation registry, policy registry, B-20 factory and token variants) with addresses. Use when changing precompiles or B-20 behavior."
-digest = "c12c128b57"
+summary = "Base precompile tables, Beryl B-20 and registry interfaces, and the opt-in AltLayer leanSPHINCS verifier ABI, activation settings and proof config commitment."
+digest = "14f6a13127"
 
 ["crates/common/rpc-types-engine/README.md"]
 summary = "Engine API payload types for Base: BasePayloadAttributes, execution payload envelopes, BaseExecutionPayloadV4, and sidecars. Use when exchanging payloads between consensus and execution clients."

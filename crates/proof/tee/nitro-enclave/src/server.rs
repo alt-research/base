@@ -59,6 +59,21 @@ pub struct Server {
 }
 
 impl Server {
+    /// Use the same operator-pinned public commitment as SP1 for an opted-in mutable devnet.
+    pub fn config_hash_for_proof(config: &RollupConfig) -> Result<B256> {
+        let chain_id = config.l2_chain_id.id();
+        let fixed_hash = config_hash_for_chain(chain_id)?;
+        if config.alt_pq_time.is_none() {
+            return Ok(fixed_hash);
+        }
+        if chain_id != ChainConfig::DEVNET.chain_id {
+            return Err(NitroError::UnsupportedChain(chain_id));
+        }
+        PerChainConfig::proof_hash(config).ok_or_else(|| {
+            NitroError::ProofPipeline("devnet rollup config missing system_config".into())
+        })
+    }
+
     /// Create a new server instance that requires NSM.
     ///
     /// Reads PCR0, keccak256-hashes it to derive `tee_image_hash`, and uses the
@@ -149,7 +164,7 @@ impl Server {
 
         let boot_info =
             BootInfo::load(&oracle).await.map_err(|e| NitroError::ProofPipeline(e.to_string()))?;
-        let config_hash = config_hash_for_chain(boot_info.chain_id)?;
+        let config_hash = Self::config_hash_for_proof(&boot_info.rollup_config)?;
 
         let prologue = Prologue::new(oracle.clone(), oracle, BaseEvmFactory::default());
         let driver = prologue.load().await.map_err(|e| NitroError::ProofPipeline(e.to_string()))?;
@@ -246,6 +261,24 @@ mod tests {
     #[test]
     fn config_hash_unknown_chain() {
         assert!(config_hash_for_chain(999999).is_err());
+    }
+
+    #[test]
+    fn alt_pq_tee_and_zk_bind_the_mutable_devnet_genesis_and_timestamp() {
+        let mut cfg = ChainConfig::DEVNET.rollup_config();
+        let legacy = config_hash_for_chain(cfg.l2_chain_id.id()).unwrap();
+        assert_eq!(Server::config_hash_for_proof(&cfg).unwrap(), legacy);
+        // Private devnet genesis may differ from the compiled identity's defaults.
+        cfg.genesis.l2.hash = B256::repeat_byte(0xab);
+        cfg.alt_pq_time = Some(100);
+        let actual = Server::config_hash_for_proof(&cfg).unwrap();
+        assert_eq!(actual, PerChainConfig::proof_hash(&cfg).unwrap());
+        assert_ne!(actual, PerChainConfig::bind_alt_pq_time(legacy, Some(100)));
+        cfg.alt_pq_time = Some(101);
+        assert_ne!(actual, Server::config_hash_for_proof(&cfg).unwrap());
+        let mut fixed = ChainConfig::MAINNET.rollup_config();
+        fixed.alt_pq_time = Some(100);
+        assert!(Server::config_hash_for_proof(&fixed).is_err());
     }
 
     #[test]

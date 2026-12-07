@@ -11,12 +11,10 @@ use serde::{Deserialize, Serialize};
 /// Hash the rollup config using the canonical [`PerChainConfig`] binary encoding and keccak256.
 ///
 /// This is stable across upgrade additions: only the core chain identity fields are hashed, and
-/// dynamic hardfork timestamps are committed separately via `scheduleId`.
+/// contract-backed upgrade timestamps are committed separately via `scheduleId`.
+/// An opted-in AltLayer template additionally binds its immutable verifier timestamp.
 pub fn hash_rollup_config(config: &RollupConfig) -> B256 {
-    let mut per_chain =
-        PerChainConfig::from_rollup_config(config).expect("rollup config missing system_config");
-    per_chain.force_defaults();
-    per_chain.hash()
+    PerChainConfig::proof_hash(config).expect("rollup config missing system_config")
 }
 
 sol! {

@@ -174,6 +174,7 @@ mod test {
     #[test]
     fn test_encode_holocene_eip_1559_params_missing() {
         let cfg = RollupConfig {
+            alt_pq_time: None,
             chain_op_config: FeeConfig {
                 eip1559_denominator: 50,
                 eip1559_elasticity: 64,
@@ -189,6 +190,7 @@ mod test {
     #[test]
     fn test_encode_holocene_eip_1559_params_default() {
         let cfg = RollupConfig {
+            alt_pq_time: None,
             chain_op_config: FeeConfig {
                 eip1559_denominator: 50,
                 eip1559_elasticity: 64,
@@ -207,6 +209,7 @@ mod test {
     #[test]
     fn test_encode_holocene_eip_1559_params() {
         let cfg = RollupConfig {
+            alt_pq_time: None,
             chain_op_config: FeeConfig {
                 eip1559_denominator: 50,
                 eip1559_elasticity: 64,

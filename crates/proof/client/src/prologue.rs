@@ -52,8 +52,10 @@ where
             self.hint_writer.clone(),
         ));
         let boot = BootInfo::load(oracle.as_ref()).await?;
-        let evm_factory =
-            self.evm_factory.with_activation_admin_address(boot.activation_admin_address);
+        let evm_factory = self
+            .evm_factory
+            .with_activation_admin_address(boot.activation_admin_address)
+            .with_alt_pq_time(boot.rollup_config.alt_pq_time);
         let l1_config = boot.l1_config;
         let rollup_config = Arc::new(boot.rollup_config);
 

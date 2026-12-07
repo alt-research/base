@@ -5,6 +5,11 @@ use base_common_genesis::{BaseUpgrade, RollupConfig};
 /// Extends [`EthereumHardforks`] with Base upgrade helper methods.
 #[auto_impl::auto_impl(&, Arc)]
 pub trait Upgrades: EthereumHardforks {
+    /// Explicit optional AltLayer verifier activation at an L2 block timestamp.
+    fn alt_pq_time(&self) -> Option<u64> {
+        None
+    }
+
     /// Retrieves [`ForkCondition`] by a [`BaseUpgrade`]. If `fork` is not present, returns
     /// [`ForkCondition::Never`].
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition;
@@ -103,6 +108,10 @@ pub trait Upgrades: EthereumHardforks {
 }
 
 impl Upgrades for RollupConfig {
+    fn alt_pq_time(&self) -> Option<u64> {
+        self.alt_pq_time
+    }
+
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition {
         match fork {
             BaseUpgrade::Bedrock => ForkCondition::Block(0),

@@ -25,12 +25,23 @@ use reth_primitives_traits::SealedHeader;
 
 use crate::{ChainUpgradesExt, compute_jovian_base_fee, decode_holocene_base_fee};
 
+alloy_hardforks::hardfork!(
+    /// Optional template hardforks outside the Base L1 contract upgrade schedule.
+    AltTemplateUpgrade {
+        /// Adds the wallet-callable leanSPHINCS verifier.
+        AltPq,
+    }
+);
+
 /// Error constructing a [`BaseChainSpec`].
 #[derive(Debug, thiserror::Error)]
 pub enum BaseChainSpecError {
     /// Genesis JSON failed to deserialize.
     #[error("invalid genesis JSON: {0}")]
     GenesisJson(#[from] serde_json::Error),
+    /// Built-in public chains must retain their trusted protocol configuration.
+    #[error("altPqTime is a devnet template setting and cannot override built-in chain {0}")]
+    AltPqOnFixedChain(u64),
     /// Denim is scheduled without a usable legacy block interval.
     #[error("Denim is scheduled but config.blockTime is missing or zero")]
     InvalidDenimBlockTime,
@@ -134,8 +145,7 @@ impl BaseChainSpec {
 
     /// Converts the given [`Genesis`] into an [`BaseChainSpec`].
     pub fn from_genesis(genesis: Genesis) -> Self {
-        Self::try_from_genesis(genesis)
-            .expect("Beryl-enabled genesis must configure activationAdminAddress")
+        Self::try_from_genesis(genesis).expect("invalid Base execution genesis")
     }
 
     /// Tries to convert the given [`Genesis`] into a [`BaseChainSpec`].
@@ -210,15 +220,35 @@ impl BaseChainSpec {
             (BaseUpgrade::Zenith.boxed(), zenith_time),
         ];
 
+        let alt_pq_time = genesis
+            .config
+            .extra_fields
+            .get_deserialized::<Option<u64>>("altPqTime")
+            .transpose()?
+            .flatten();
+        let chain_id = genesis.config.chain_id;
+        if alt_pq_time.is_some()
+            && ChainConfig::by_chain_id(chain_id).is_some()
+            && chain_id != ChainConfig::DEVNET.chain_id
+        {
+            return Err(BaseChainSpecError::AltPqOnFixedChain(chain_id));
+        }
         let mut time_upgrades = time_upgrade_opts
             .into_iter()
             .filter_map(|(upgrade, opt)| opt.map(|time| (upgrade, ForkCondition::Timestamp(time))))
             .collect::<Vec<_>>();
 
+        if let Some(time) = alt_pq_time {
+            let entry = (AltTemplateUpgrade::AltPq.boxed(), ForkCondition::Timestamp(time));
+            let pos = time_upgrades
+                .iter()
+                .position(|(_, fork)| fork.as_timestamp().is_some_and(|t| t > time))
+                .unwrap_or(time_upgrades.len());
+            time_upgrades.insert(pos, entry);
+        }
         upgrades.append(&mut time_upgrades);
 
         let upgrades = ChainHardforks::new(upgrades);
-        let chain_id = genesis.config.chain_id;
         Self::validate_beryl_activation_admin(&upgrades, activation_admin_address, chain_id)?;
         let genesis_header =
             SealedHeader::seal_slow(Self::make_genesis_header(&genesis, &upgrades));
@@ -719,6 +749,10 @@ impl EthereumHardforks for BaseChainSpec {
 }
 
 impl Upgrades for BaseChainSpec {
+    fn alt_pq_time(&self) -> Option<u64> {
+        self.inner.hardforks.fork(AltTemplateUpgrade::AltPq).as_timestamp()
+    }
+
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition {
         self.fork(fork)
     }
@@ -764,6 +798,23 @@ mod tests {
     use reth_ethereum_forks::{EthereumHardfork, ForkCondition, ForkHash, ForkId, Head};
 
     use crate::{BaseChainSpec, BaseChainSpecBuilder, BaseChainSpecError, GenesisInfo};
+
+    #[test]
+    fn alt_pq_timestamp_is_explicit_and_rejected_on_fixed_net_genesis() {
+        let mut genesis = Genesis::default();
+        genesis.config.chain_id = ChainConfig::DEVNET.chain_id;
+        assert_eq!(BaseChainSpec::try_from_genesis(genesis.clone()).unwrap().alt_pq_time(), None);
+        genesis.config.extra_fields.insert("altPqTime".into(), serde_json::json!("invalid"));
+        assert!(BaseChainSpec::try_from_genesis(genesis.clone()).is_err());
+        genesis.config.extra_fields.insert("altPqTime".into(), serde_json::json!(100));
+        let spec = BaseChainSpec::try_from_genesis(genesis.clone()).unwrap();
+        assert_eq!(spec.alt_pq_time(), Some(100));
+        genesis.config.chain_id = ChainConfig::MAINNET.chain_id;
+        assert!(matches!(
+            BaseChainSpec::try_from_genesis(genesis),
+            Err(BaseChainSpecError::AltPqOnFixedChain(_))
+        ));
+    }
 
     #[test]
     fn test_storage_root_consistency() {

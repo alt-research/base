@@ -315,6 +315,9 @@ impl BootInfo {
         // contract-backed activation timestamps may come from the node, because ScheduleId commits
         // them separately. The local devnet is mutable, so its live node-served config is required.
         let is_devnet = chain_config.chain_id == base_common_chains::ChainConfig::DEVNET.chain_id;
+        if !is_devnet && oracle_rollup_config.alt_pq_time.is_some() {
+            return Err(OracleProviderError::AltPqOnFixedChain(chain_id));
+        }
         let mut rollup_config = if is_devnet {
             oracle_rollup_config
         } else {
@@ -1082,6 +1085,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn alt_pq_oracle_cannot_override_a_fixed_chains_rules() {
+        let chain = BaseChainConfig::MAINNET;
+        let mut config = chain.rollup_config();
+        config.alt_pq_time = Some(0);
+        let mut oracle = MockOracle::new();
+        oracle.insert(L1_HEAD_KEY, B256::repeat_byte(0x11).to_vec());
+        oracle.insert(L2_OUTPUT_ROOT_KEY, B256::repeat_byte(0x22).to_vec());
+        oracle.insert(L2_CLAIM_KEY, B256::repeat_byte(0x33).to_vec());
+        oracle.insert(L2_CLAIM_BLOCK_NUMBER_KEY, 100u64.to_be_bytes().to_vec());
+        oracle.insert_rollup_config(chain.chain_id, &config);
+        assert!(
+            matches!(BootInfo::load(&oracle).await, Err(OracleProviderError::AltPqOnFixedChain(id)) if id == chain.chain_id)
+        );
+    }
+
+    #[tokio::test]
     async fn rejects_oracle_rollup_config_with_mismatched_chain_id() {
         let rollup_config = base_common_chains::rollup_config!(BaseChainConfig::SEPOLIA);
 
@@ -1134,6 +1153,7 @@ mod tests {
         );
         let mut rollup_config = BaseChainConfig::DEVNET.rollup_config();
         rollup_config.l1_chain_id = DEVNET_L1_CHAIN_ID;
+        rollup_config.alt_pq_time = Some(1234);
         rollup_config.genesis.l2_time = 1_000;
 
         let mut oracle = MockOracle::new();
@@ -1151,6 +1171,7 @@ mod tests {
         let boot_info = BootInfo::load(&oracle).await.expect("devnet boot info should load");
 
         assert_eq!(boot_info.l1_config.chain_id, DEVNET_L1_CHAIN_ID);
+        assert_eq!(boot_info.rollup_config.alt_pq_time, Some(1234));
     }
 
     /// `load` resolves the activation admin and the L1 config from compiled data and treats a gap in

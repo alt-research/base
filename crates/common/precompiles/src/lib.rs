@@ -5,6 +5,9 @@
 
 extern crate alloc;
 
+mod alt_pq;
+pub use alt_pq::AltPqVerifier;
+
 mod macros;
 
 mod provider;

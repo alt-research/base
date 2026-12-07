@@ -115,12 +115,13 @@ impl<ChainSpec: Upgrades, N: NodePrimitives, R> BaseEvmConfig<ChainSpec, N, R> {
     /// Creates a new [`BaseEvmConfig`] with the given chain spec.
     pub fn new(chain_spec: Arc<ChainSpec>, receipt_builder: R) -> Self {
         let activation_admin_address = chain_spec.as_ref().activation_admin_address();
+        let alt_pq_time = chain_spec.as_ref().alt_pq_time();
         Self {
             block_assembler: BaseBlockAssembler::new(Arc::clone(&chain_spec)),
             executor_factory: BaseBlockExecutorFactory::new(
                 receipt_builder,
                 chain_spec,
-                BaseEvmFactory::new(activation_admin_address),
+                BaseEvmFactory::new(activation_admin_address).with_alt_pq_time(alt_pq_time),
             ),
             _pd: PhantomData,
         }
@@ -269,6 +270,7 @@ mod tests {
 
     use alloy_consensus::{Header, Receipt};
     use alloy_eips::eip7685::Requests;
+    use alloy_evm::Evm;
     use alloy_genesis::Genesis;
     use alloy_primitives::{
         Address, B256, LogData, U256, bytes,
@@ -393,6 +395,38 @@ mod tests {
         // Assert that the chain ID in the `cfg_env` is correctly set to the chain ID of the
         // ChainSpec
         assert_eq!(cfg_env.chain_id, chain_spec.chain().id());
+    }
+
+    #[test]
+    fn alt_pq_custom_execution_genesis_drives_base_reth() {
+        let mut genesis = Genesis::default();
+        genesis.config.chain_id = 84538453;
+        genesis.config.extra_fields.insert("altPqTime".into(), 100u64.into());
+        let spec = Arc::new(BaseChainSpec::try_from_genesis(genesis).unwrap());
+        let config = BaseEvmConfig::base(spec);
+        let verifier = alloy_primitives::address!("0000000000000000000000000000000000010001");
+        let wire = include_bytes!("../../../common/precompiles/testdata/alt-pq/known-answer.bin");
+        for (time, enabled) in [(99, false), (100, true), (99, false)] {
+            let env = EvmEnv::new(
+                CfgEnv::new_with_spec(BaseSpecId::new(BaseUpgrade::Fjord)),
+                BlockEnv { timestamp: U256::from(time), ..Default::default() },
+            );
+            let db = CacheDB::<EmptyDBTyped<ProviderError>>::default();
+            let result = config
+                .evm_with_env(db, env)
+                .transact_system_call(
+                    Address::ZERO,
+                    verifier,
+                    alloy_primitives::Bytes::from_static(wire),
+                )
+                .unwrap();
+            let one = U256::from(1).to_be_bytes::<32>();
+            assert!(result.result.is_success());
+            assert_eq!(
+                result.result.output().unwrap().as_ref(),
+                if enabled { &one[..] } else { &[][..] }
+            );
+        }
     }
 
     #[test]

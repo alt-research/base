@@ -120,6 +120,9 @@ pub enum OracleProviderError {
         /// The L1 chain ID that has no built-in configuration.
         l1_chain_id: u64,
     },
+    /// Fixed built-in chains cannot adopt an oracle-provided template timestamp.
+    #[error("alt_pq_time is not permitted on fixed Base chain {0}")]
+    AltPqOnFixedChain(u64),
     /// Rollup config L2 chain ID does not match the boot chain ID.
     ///
     /// This error occurs when an oracle-provided rollup config claims to be for

@@ -20,4 +20,4 @@ mod upgrades;
 pub use upgrades::ChainUpgradesExt;
 
 mod spec;
-pub use spec::{BaseChainSpec, BaseChainSpecError, GenesisInfo};
+pub use spec::{AltTemplateUpgrade, BaseChainSpec, BaseChainSpecError, GenesisInfo};

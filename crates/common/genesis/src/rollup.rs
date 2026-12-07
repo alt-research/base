@@ -47,6 +47,9 @@ pub struct RollupConfig {
         serde(serialize_with = "chain_id_as_u64", deserialize_with = "chain_id_from_u64")
     )]
     pub l2_chain_id: Chain,
+    /// Immutable AltLayer devnet verifier timestamp. Opting in changes the proof config hash.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub alt_pq_time: Option<u64>,
     /// Upgrade timestamps.
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub upgrades: UpgradeConfig,
@@ -88,6 +91,7 @@ impl<'a> arbitrary::Arbitrary<'a> for RollupConfig {
             l1_system_config_address: Address::arbitrary(u)?,
             protocol_versions_address: Address::arbitrary(u)?,
             blobs_enabled_l1_timestamp: Option::<u64>::arbitrary(u)?,
+            alt_pq_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         })
     }
@@ -111,6 +115,7 @@ impl Default for RollupConfig {
             l1_system_config_address: Address::ZERO,
             protocol_versions_address: Address::ZERO,
             blobs_enabled_l1_timestamp: None,
+            alt_pq_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         }
     }
@@ -842,6 +847,7 @@ mod tests {
             l1_system_config_address: address!("94ee52a9d8edd72a85dea7fae3ba6d75e4bf1710"),
             protocol_versions_address: Address::ZERO,
             blobs_enabled_l1_timestamp: None,
+            alt_pq_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         };
 

@@ -195,6 +195,24 @@ impl PerChainConfig {
         keccak256(self.marshal_binary())
     }
 
+    /// Derives the config commitment of an opted-in template; the legacy public-network hash is
+    /// byte-identical when no activation was configured. The caller must pin the returned
+    /// commitment wherever it verifies the TEE/SP1 journal.
+    pub fn bind_alt_pq_time(legacy_hash: B256, time: Option<u64>) -> B256 {
+        let Some(time) = time else { return legacy_hash };
+        let mut input = Vec::from(b"AltLayer/Base/leanSPHINCS/v1".as_slice());
+        input.extend_from_slice(legacy_hash.as_slice());
+        input.extend_from_slice(&time.to_be_bytes());
+        keccak256(input)
+    }
+
+    /// Canonical public-input config hash for this rollup, including an explicit template schedule.
+    pub fn proof_hash(rollup: &RollupConfig) -> Option<B256> {
+        let mut legacy = Self::from_rollup_config(rollup)?;
+        legacy.force_defaults();
+        Some(Self::bind_alt_pq_time(legacy.hash(), rollup.alt_pq_time))
+    }
+
     /// Apply forced defaults for canonical hashing.
     ///
     /// These values are normalized to ensure deterministic hashing regardless
@@ -247,6 +265,7 @@ impl PerChainConfig {
                     zenith: None,
                 },
             },
+            alt_pq_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         }
     }
@@ -299,6 +318,21 @@ mod tests {
             deposit_contract_address: address!("49048044d57e1c92a77f79988d21fa8faf74e97e"),
             l1_system_config_address: address!("73a79fab69143498ed3712e519a88a918e1f4072"),
         }
+    }
+
+    #[test]
+    fn alt_pq_timestamp_has_a_domain_separated_commitment() {
+        let legacy = B256::repeat_byte(0x11);
+        assert_eq!(PerChainConfig::bind_alt_pq_time(legacy, None), legacy);
+        let active = PerChainConfig::bind_alt_pq_time(legacy, Some(100));
+        assert_eq!(
+            active,
+            alloy_primitives::b256!(
+                "ba5f5773140c8c09c2eac97406015e8179520ecf3c16c4385987a135a45c912b"
+            )
+        );
+        assert_ne!(active, PerChainConfig::bind_alt_pq_time(legacy, Some(101)));
+        assert_ne!(legacy, PerChainConfig::bind_alt_pq_time(legacy, Some(0)));
     }
 
     #[test]

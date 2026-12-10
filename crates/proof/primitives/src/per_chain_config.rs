@@ -342,6 +342,23 @@ mod tests {
     }
 
     #[test]
+    fn alt_sphincs_v2_timestamp_is_committed_separately() {
+        let mut config = sample_config().to_rollup_config();
+        let original = PerChainConfig::proof_hash(&config).unwrap();
+        config.alt_sphincs_v2_time = Some(100);
+        let v2 = PerChainConfig::proof_hash(&config).unwrap();
+        assert_ne!(v2, original);
+        config.alt_pq_time = Some(100);
+        let both = PerChainConfig::proof_hash(&config).unwrap();
+        assert_ne!(both, v2);
+        config.alt_sphincs_v2_time = None;
+        let legacy = PerChainConfig::proof_hash(&config).unwrap();
+        assert_ne!(both, legacy);
+        assert_ne!(v2, legacy);
+        assert_eq!(legacy, PerChainConfig::bind_alt_pq_time(original, Some(100)));
+    }
+
+    #[test]
     fn test_marshal_binary_length() {
         let binary = sample_config().marshal_binary();
         assert_eq!(binary.len(), MARSHAL_BINARY_SIZE);

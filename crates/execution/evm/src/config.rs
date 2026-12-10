@@ -402,33 +402,46 @@ mod tests {
 
     #[test]
     fn alt_pq_custom_execution_genesis_drives_base_reth() {
-        let mut genesis = Genesis::default();
-        genesis.config.chain_id = 84538453;
-        genesis.config.extra_fields.insert("altPqTime".into(), 100u64.into());
-        let spec = Arc::new(BaseChainSpec::try_from_genesis(genesis).unwrap());
-        let config = BaseEvmConfig::base(spec);
-        let verifier = alloy_primitives::address!("0000000000000000000000000000000000010001");
-        let wire = include_bytes!("../../../common/precompiles/testdata/alt-pq/known-answer.bin");
-        for (time, enabled) in [(99, false), (100, true), (99, false)] {
-            let env = EvmEnv::new(
-                CfgEnv::new_with_spec(BaseSpecId::new(BaseUpgrade::Fjord)),
-                BlockEnv { timestamp: U256::from(time), ..Default::default() },
-            );
-            let db = CacheDB::<EmptyDBTyped<ProviderError>>::default();
-            let result = config
-                .evm_with_env(db, env)
-                .transact_system_call(
-                    Address::ZERO,
-                    verifier,
-                    alloy_primitives::Bytes::from_static(wire),
-                )
-                .unwrap();
-            let one = U256::from(1).to_be_bytes::<32>();
-            assert!(result.result.is_success());
-            assert_eq!(
-                result.result.output().unwrap().as_ref(),
-                if enabled { &one[..] } else { &[][..] }
-            );
+        let cases: [(&str, Address, &[u8]); 2] = [
+            (
+                "altPqTime",
+                alloy_primitives::address!("0000000000000000000000000000000000010001"),
+                include_bytes!("../../../common/precompiles/testdata/alt-pq/known-answer.bin"),
+            ),
+            (
+                "altSphincsV2Time",
+                alloy_primitives::address!("0000000000000000000000000000000000010003"),
+                &include_bytes!("../../../common/precompiles/testdata/lean_sphincs_v2.bin")
+                    [1..5719],
+            ),
+        ];
+        for (field, verifier, wire) in cases {
+            let mut genesis = Genesis::default();
+            genesis.config.chain_id = 84538453;
+            genesis.config.extra_fields.insert(field.into(), 100u64.into());
+            let spec = Arc::new(BaseChainSpec::try_from_genesis(genesis).unwrap());
+            let config = BaseEvmConfig::base(spec);
+            for (time, enabled) in [(99, false), (100, true), (99, false)] {
+                let env = EvmEnv::new(
+                    CfgEnv::new_with_spec(BaseSpecId::new(BaseUpgrade::Fjord)),
+                    BlockEnv { timestamp: U256::from(time), ..Default::default() },
+                );
+                let db = CacheDB::<EmptyDBTyped<ProviderError>>::default();
+                let result = config
+                    .evm_with_env(db, env)
+                    .transact_system_call(
+                        Address::ZERO,
+                        verifier,
+                        alloy_primitives::Bytes::from_static(wire),
+                    )
+                    .unwrap();
+                let one = U256::from(1).to_be_bytes::<32>();
+                assert!(result.result.is_success());
+                assert_eq!(
+                    result.result.output().unwrap().as_ref(),
+                    if enabled { &one[..] } else { &[][..] }
+                );
+            }
         }
     }
 

@@ -116,6 +116,7 @@ impl<ChainSpec: Upgrades, N: NodePrimitives, R> BaseEvmConfig<ChainSpec, N, R> {
     pub fn new(chain_spec: Arc<ChainSpec>, receipt_builder: R) -> Self {
         let activation_admin_address = chain_spec.as_ref().activation_admin_address();
         let alt_pq_time = chain_spec.as_ref().alt_pq_time();
+        let alt_sphincs_v2_time = chain_spec.as_ref().alt_sphincs_v2_time();
         Self {
             block_assembler: BaseBlockAssembler::new(Arc::clone(&chain_spec)),
             executor_factory: BaseBlockExecutorFactory::new(
@@ -123,7 +124,7 @@ impl<ChainSpec: Upgrades, N: NodePrimitives, R> BaseEvmConfig<ChainSpec, N, R> {
                 chain_spec,
                 BaseEvmFactory::new(activation_admin_address)
                     .with_alt_pq_time(alt_pq_time)
-                    .with_alt_sphincs_v2_time(chain_spec.as_ref().alt_sphincs_v2_time()),
+                    .with_alt_sphincs_v2_time(alt_sphincs_v2_time),
             ),
             _pd: PhantomData,
         }

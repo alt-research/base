@@ -22,6 +22,7 @@ pub struct ZkvmBaseEvmFactory {
     /// Activation registry admin address.
     activation_admin_address: Option<Address>,
     alt_pq_time: Option<u64>,
+    alt_sphincs_v2_time: Option<u64>,
 }
 
 impl ZkvmBaseEvmFactory {
@@ -34,10 +35,17 @@ impl ZkvmBaseEvmFactory {
     pub const fn new_with_activation_admin_address(
         activation_admin_address: Option<Address>,
     ) -> Self {
-        Self { activation_admin_address, alt_pq_time: None }
+        Self { activation_admin_address, alt_pq_time: None, alt_sphincs_v2_time: None }
     }
 
     /// Uses the immutable AltLayer verifier timestamp authenticated by the proof's config hash.
+    #[must_use]
+    pub const fn with_alt_sphincs_v2_time(mut self, time: Option<u64>) -> Self {
+        self.alt_sphincs_v2_time = time;
+        self
+    }
+
+    /// Sets the legacy verifier timestamp.
     #[must_use]
     pub const fn with_alt_pq_time(mut self, time: Option<u64>) -> Self {
         self.alt_pq_time = time;
@@ -76,6 +84,7 @@ impl EvmFactory for ZkvmBaseEvmFactory {
             spec_id,
             self.activation_admin_address,
             AltPqVerifier::active(self.alt_pq_time, input.block_env.timestamp),
+            AltPqVerifier::active(self.alt_sphincs_v2_time, input.block_env.timestamp),
         );
         Context::base()
             .with_db(db)
@@ -95,6 +104,7 @@ impl EvmFactory for ZkvmBaseEvmFactory {
             spec_id,
             self.activation_admin_address,
             AltPqVerifier::active(self.alt_pq_time, input.block_env.timestamp),
+            AltPqVerifier::active(self.alt_sphincs_v2_time, input.block_env.timestamp),
         );
         Context::base()
             .with_db(db)
@@ -118,14 +128,14 @@ mod tests {
 
     use super::*;
 
-    fn occupied_db() -> CacheDB<EmptyDB> {
+    fn occupied_db(address: Address) -> CacheDB<EmptyDB> {
         let mut db = CacheDB::new(EmptyDB::default());
         // During pre-activation replay, ordinary code already at the address must still return 42.
         let code = Bytecode::new_raw(Bytes::from_static(&[
             0x60, 42, 0x60, 0, 0x52, 0x60, 32, 0x60, 0, 0xf3,
         ]));
         db.insert_account_info(
-            AltPqVerifier::ADDRESS,
+            address,
             AccountInfo { code_hash: code.hash_slow(), code: Some(code), ..Default::default() },
         );
         db
@@ -156,12 +166,57 @@ mod tests {
                     }
                     let data = Bytes::from(data);
                     let a = execution
-                        .create_evm(occupied_db(), env.clone())
+                        .create_evm(occupied_db(AltPqVerifier::ADDRESS), env.clone())
                         .transact_system_call(Address::ZERO, AltPqVerifier::ADDRESS, data.clone())
                         .unwrap();
                     let b = proof
-                        .create_evm(occupied_db(), env.clone())
+                        .create_evm(occupied_db(AltPqVerifier::ADDRESS), env.clone())
                         .transact_system_call(Address::ZERO, AltPqVerifier::ADDRESS, data)
+                        .unwrap();
+                    let mut expected = [0u8; 32];
+                    expected[31] = if enabled { u8::from(valid) } else { 42 };
+                    assert!(a.result.is_success());
+                    assert_eq!(a.result.output().unwrap().as_ref(), &expected);
+                    assert_eq!(a.result, b.result);
+                    assert_eq!(a.state, b.state);
+                }
+            }
+        }
+    }
+    #[test]
+    fn alt_sphincs_v2_execution_and_sp1_factories_preserve_historical_dispatch() {
+        let v2_address = alloy_primitives::address!("0000000000000000000000000000000000010003");
+        let wire =
+            &include_bytes!("../../../../../common/precompiles/testdata/lean_sphincs_v2.bin")
+                [1..5719];
+
+        for (schedule, timestamp, enabled) in [
+            (None, 100, false),
+            (Some(100), 99, false),
+            (Some(100), 100, true),
+            (Some(100), 101, true),
+            (Some(100), 99, false),
+        ] {
+            for upgrade in [BaseUpgrade::Fjord, BaseUpgrade::Beryl, BaseUpgrade::Everest] {
+                let env = EvmEnv::new(
+                    CfgEnv::new_with_spec(BaseSpecId::new(upgrade)).with_chain_id(84538453),
+                    BlockEnv { timestamp: U256::from(timestamp), ..Default::default() },
+                );
+                let execution = BaseEvmFactory::default().with_alt_sphincs_v2_time(schedule);
+                let proof = ZkvmBaseEvmFactory::default().with_alt_sphincs_v2_time(schedule);
+                for valid in [true, false] {
+                    let mut data = wire.to_vec();
+                    if !valid {
+                        data[36] ^= 1;
+                    }
+                    let data = Bytes::from(data);
+                    let a = execution
+                        .create_evm(occupied_db(v2_address), env.clone())
+                        .transact_system_call(Address::ZERO, v2_address, data.clone())
+                        .unwrap();
+                    let b = proof
+                        .create_evm(occupied_db(v2_address), env.clone())
+                        .transact_system_call(Address::ZERO, v2_address, data)
                         .unwrap();
                     let mut expected = [0u8; 32];
                     expected[31] = if enabled { u8::from(valid) } else { 42 };

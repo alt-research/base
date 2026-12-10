@@ -63,7 +63,7 @@ impl Server {
     pub fn config_hash_for_proof(config: &RollupConfig) -> Result<B256> {
         let chain_id = config.l2_chain_id.id();
         let fixed_hash = config_hash_for_chain(chain_id)?;
-        if config.alt_pq_time.is_none() {
+        if config.alt_pq_time.is_none() && config.alt_sphincs_v2_time.is_none() {
             return Ok(fixed_hash);
         }
         if chain_id != ChainConfig::DEVNET.chain_id {

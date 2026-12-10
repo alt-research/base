@@ -50,6 +50,9 @@ pub struct RollupConfig {
     /// Immutable AltLayer devnet verifier timestamp. Opting in changes the proof config hash.
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub alt_pq_time: Option<u64>,
+    /// Optional activation of leanSPHINCS with 18-byte hashes.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub alt_sphincs_v2_time: Option<u64>,
     /// Upgrade timestamps.
     #[cfg_attr(feature = "serde", serde(flatten))]
     pub upgrades: UpgradeConfig,
@@ -92,6 +95,7 @@ impl<'a> arbitrary::Arbitrary<'a> for RollupConfig {
             protocol_versions_address: Address::arbitrary(u)?,
             blobs_enabled_l1_timestamp: Option::<u64>::arbitrary(u)?,
             alt_pq_time: None,
+            alt_sphincs_v2_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         })
     }
@@ -116,6 +120,7 @@ impl Default for RollupConfig {
             protocol_versions_address: Address::ZERO,
             blobs_enabled_l1_timestamp: None,
             alt_pq_time: None,
+            alt_sphincs_v2_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         }
     }
@@ -848,6 +853,7 @@ mod tests {
             protocol_versions_address: Address::ZERO,
             blobs_enabled_l1_timestamp: None,
             alt_pq_time: None,
+            alt_sphincs_v2_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         };
 

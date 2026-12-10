@@ -146,3 +146,20 @@ let _active = precompiles.precompiles();
 ## License
 
 Licensed under the [MIT License](https://github.com/base/base/blob/main/LICENSE).
+
+
+## leanSPHINCS with 18-byte hashes
+
+Set `config.altSphincsV2Time` in execution genesis and `alt_sphincs_v2_time` in the rollup config. The SP1/TEE proof hash binds the new timestamp separately from the legacy schedule. The proof loader accepts custom settings on the mutable built-in devnet.
+
+The new verifier uses address `0x0000000000000000000000000000000000010003`.
+Input is exactly `public_key[36] || message[36] || signature[5646]`.
+A successful verification returns an ABI word of one. Invalid inputs return zero.
+The execution charge is 24,000 gas for this experimental template, including malformed inputs.
+The schedule is disabled when unspecified. The original verifier at `0x010001` retains
+its 32/32/7,740-byte interface and separate activation. Use a new key and signing
+implementation for the 18-byte hash profile. The new encoding is incompatible with the old one.
+
+The Go implementation follows [Geth #36137 at 69b0f1d1](https://github.com/ethereum/go-ethereum/tree/69b0f1d1b978c552c3a64a6609ad9ec75e36e00e/crypto/leansphincs).
+The Rust verifier follows [the same upstream reference at 164608f](https://github.com/ethereum/lean-sphincs/blob/164608fbb6652e77625b1d024ab85a8c738d808e/evm/sphincs.py).
+The gas and address are local template choices. Ethereum’s frame transaction ABI is separate.

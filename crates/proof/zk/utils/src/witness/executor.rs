@@ -166,7 +166,8 @@ where
             l2_provider.clone(),
             l2_provider,
             ZkvmBaseEvmFactory::new_with_activation_admin_address(activation_admin_address)
-                .with_alt_pq_time(rollup_config.alt_pq_time),
+                .with_alt_pq_time(rollup_config.alt_pq_time)
+                .with_alt_sphincs_v2_time(rollup_config.alt_sphincs_v2_time),
             None,
         );
         let mut driver = Driver::new(cursor, executor, pipeline);

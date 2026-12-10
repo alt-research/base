@@ -1,10 +1,13 @@
 //! Opt-in AltLayer template leanSPHINCS verifier.
 use alloy_evm::precompiles::{DynPrecompile, PrecompilesMap};
-use alloy_primitives::{Address, Bytes, U256};
+use alloy_primitives::{Address, Bytes, U256, keccak256};
 use lean_sphincs::{LeanSphincsPublicKey, LeanSphincsSignature, SIG_SIZE, verify};
 use revm::precompile::{
     PrecompileHalt, PrecompileId, PrecompileOutput, PrecompileResult, u64_to_address,
 };
+
+#[path = "lean_sphincs_v2.rs"]
+mod lean_sphincs_v2;
 
 /// Wallet-callable verifier pinned to the flat signature predicate of upstream Geth PR #36137.
 #[derive(Debug)]
@@ -28,6 +31,24 @@ impl AltPqVerifier {
                 Self::run(input.data, input.gas, input.reservoir)
             });
         map.extend_precompiles([(Self::ADDRESS, precompile)]);
+    }
+
+    /// Installs the independent verifier for the 18-byte hash profile.
+    pub fn install_v2(map: &mut PrecompilesMap) {
+        let precompile =
+            DynPrecompile::new(PrecompileId::custom("ALT_LEANSPHINCS_V2_VERIFY"), |input| {
+                const GAS: u64 = 24_000;
+                if input.gas < GAS {
+                    return Ok(PrecompileOutput::halt(PrecompileHalt::OutOfGas, input.reservoir));
+                }
+                let mut word = [0; 32];
+                word[31] = u8::from(lean_sphincs_v2::verify_wire(input.data));
+                Ok(PrecompileOutput::new(GAS, Bytes::copy_from_slice(&word), input.reservoir))
+            });
+        map.extend_precompiles([(
+            alloy_primitives::address!("0000000000000000000000000000000000010003"),
+            precompile,
+        )]);
     }
 
     /// Verifies the supplied packed bytes and returns a 32-byte boolean for well-funded calls.

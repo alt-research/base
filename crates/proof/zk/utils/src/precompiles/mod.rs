@@ -107,6 +107,7 @@ pub struct BaseZkvmPrecompiles {
     /// Activation registry admin address.
     activation_admin_address: Option<Address>,
     alt_pq: bool,
+    alt_sphincs_v2: bool,
 }
 
 impl BaseZkvmPrecompiles {
@@ -122,7 +123,7 @@ impl BaseZkvmPrecompiles {
         spec: BaseSpecId,
         activation_admin_address: Option<Address>,
     ) -> Self {
-        Self::for_block(spec, activation_admin_address, false)
+        Self::for_block(spec, activation_admin_address, false, false)
     }
 
     /// Builds the SP1 registry with the current block's explicitly enabled extensions.
@@ -130,15 +131,17 @@ impl BaseZkvmPrecompiles {
         spec: BaseSpecId,
         activation_admin_address: Option<Address>,
         alt_pq: bool,
+        alt_sphincs_v2: bool,
     ) -> Self {
-        let inner = Self::installed_precompiles(spec, activation_admin_address, alt_pq);
-        Self { inner, spec, activation_admin_address, alt_pq }
+        let inner =
+            Self::installed_precompiles(spec, activation_admin_address, alt_pq, alt_sphincs_v2);
+        Self { inner, spec, activation_admin_address, alt_pq, alt_sphincs_v2 }
     }
 
     /// Rebuilds this provider with `activation_admin_address`.
     #[inline]
     pub fn with_activation_admin_address(self, activation_admin_address: Option<Address>) -> Self {
-        Self::for_block(self.spec, activation_admin_address, self.alt_pq)
+        Self::for_block(self.spec, activation_admin_address, self.alt_pq, self.alt_sphincs_v2)
     }
 
     /// Returns the activation registry admin address.
@@ -150,12 +153,16 @@ impl BaseZkvmPrecompiles {
         spec: BaseSpecId,
         activation_admin_address: Option<Address>,
         alt_pq: bool,
+        alt_sphincs_v2: bool,
     ) -> PrecompilesMap {
         let mut precompiles = BasePrecompiles::new_with_spec(spec)
             .with_activation_admin_address(activation_admin_address)
             .install_with_observer(Sp1CycleObserver);
         if alt_pq {
             AltPqVerifier::install(&mut precompiles);
+        }
+        if alt_sphincs_v2 {
+            AltPqVerifier::install_v2(&mut precompiles);
         }
         Self::install_cycle_trackers(&mut precompiles);
         precompiles
@@ -194,7 +201,8 @@ where
         if spec == self.spec {
             return false;
         }
-        *self = Self::for_block(spec, self.activation_admin_address, self.alt_pq);
+        *self =
+            Self::for_block(spec, self.activation_admin_address, self.alt_pq, self.alt_sphincs_v2);
         true
     }
 
@@ -411,8 +419,12 @@ mod tests {
     #[test]
     fn alt_pq_membership_is_warm_only_on_enabled_blocks() {
         for enabled in [false, true] {
-            let mut registry =
-                BaseZkvmPrecompiles::for_block(BaseSpecId::new(BaseUpgrade::Fjord), None, enabled);
+            let mut registry = BaseZkvmPrecompiles::for_block(
+                BaseSpecId::new(BaseUpgrade::Fjord),
+                None,
+                enabled,
+                false,
+            );
             assert_eq!(
                 <BaseZkvmPrecompiles as PrecompileProvider<TestContext>>::warm_addresses(&registry)
                     .contains(&AltPqVerifier::ADDRESS),

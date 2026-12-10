@@ -210,7 +210,12 @@ impl PerChainConfig {
     pub fn proof_hash(rollup: &RollupConfig) -> Option<B256> {
         let mut legacy = Self::from_rollup_config(rollup)?;
         legacy.force_defaults();
-        Some(Self::bind_alt_pq_time(legacy.hash(), rollup.alt_pq_time))
+        let hash = Self::bind_alt_pq_time(legacy.hash(), rollup.alt_pq_time);
+        let Some(time) = rollup.alt_sphincs_v2_time else { return Some(hash) };
+        let mut input = Vec::from(b"AltLayer/Base/leanSPHINCS/v2".as_slice());
+        input.extend_from_slice(hash.as_slice());
+        input.extend_from_slice(&time.to_be_bytes());
+        Some(keccak256(input))
     }
 
     /// Apply forced defaults for canonical hashing.
@@ -266,6 +271,7 @@ impl PerChainConfig {
                 },
             },
             alt_pq_time: None,
+            alt_sphincs_v2_time: None,
             chain_op_config: FeeConfig::base_mainnet(),
         }
     }

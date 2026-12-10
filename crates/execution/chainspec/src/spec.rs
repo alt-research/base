@@ -30,6 +30,8 @@ alloy_hardforks::hardfork!(
     AltTemplateUpgrade {
         /// Adds the wallet-callable leanSPHINCS verifier.
         AltPq,
+        /// Optional verifier for the 18-byte hash leanSPHINCS profile.
+        AltSphincsV2,
     }
 );
 
@@ -226,8 +228,14 @@ impl BaseChainSpec {
             .get_deserialized::<Option<u64>>("altPqTime")
             .transpose()?
             .flatten();
+        let alt_sphincs_v2_time = genesis
+            .config
+            .extra_fields
+            .get_deserialized::<Option<u64>>("altSphincsV2Time")
+            .transpose()?
+            .flatten();
         let chain_id = genesis.config.chain_id;
-        if alt_pq_time.is_some()
+        if (alt_pq_time.is_some() || alt_sphincs_v2_time.is_some())
             && ChainConfig::by_chain_id(chain_id).is_some()
             && chain_id != ChainConfig::DEVNET.chain_id
         {
@@ -238,8 +246,12 @@ impl BaseChainSpec {
             .filter_map(|(upgrade, opt)| opt.map(|time| (upgrade, ForkCondition::Timestamp(time))))
             .collect::<Vec<_>>();
 
-        if let Some(time) = alt_pq_time {
-            let entry = (AltTemplateUpgrade::AltPq.boxed(), ForkCondition::Timestamp(time));
+        for (upgrade, time) in [
+            (AltTemplateUpgrade::AltPq.boxed(), alt_pq_time),
+            (AltTemplateUpgrade::AltSphincsV2.boxed(), alt_sphincs_v2_time),
+        ] {
+            let Some(time) = time else { continue };
+            let entry = (upgrade, ForkCondition::Timestamp(time));
             let pos = time_upgrades
                 .iter()
                 .position(|(_, fork)| fork.as_timestamp().is_some_and(|t| t > time))
@@ -751,6 +763,10 @@ impl EthereumHardforks for BaseChainSpec {
 impl Upgrades for BaseChainSpec {
     fn alt_pq_time(&self) -> Option<u64> {
         self.inner.hardforks.fork(AltTemplateUpgrade::AltPq).as_timestamp()
+    }
+
+    fn alt_sphincs_v2_time(&self) -> Option<u64> {
+        self.inner.hardforks.fork(AltTemplateUpgrade::AltSphincsV2).as_timestamp()
     }
 
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition {

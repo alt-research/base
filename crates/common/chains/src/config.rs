@@ -424,6 +424,7 @@ impl ChainConfig {
             protocol_versions_address: self.protocol_versions_address,
             blobs_enabled_l1_timestamp: None,
             alt_pq_time: None,
+            alt_sphincs_v2_time: None,
             chain_op_config: self.fee_config(),
         }
     }

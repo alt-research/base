@@ -315,7 +315,10 @@ impl BootInfo {
         // contract-backed activation timestamps may come from the node, because ScheduleId commits
         // them separately. The local devnet is mutable, so its live node-served config is required.
         let is_devnet = chain_config.chain_id == base_common_chains::ChainConfig::DEVNET.chain_id;
-        if !is_devnet && oracle_rollup_config.alt_pq_time.is_some() {
+        if !is_devnet
+            && (oracle_rollup_config.alt_pq_time.is_some()
+                || oracle_rollup_config.alt_sphincs_v2_time.is_some())
+        {
             return Err(OracleProviderError::AltPqOnFixedChain(chain_id));
         }
         let mut rollup_config = if is_devnet {

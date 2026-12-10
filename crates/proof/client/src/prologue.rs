@@ -55,7 +55,8 @@ where
         let evm_factory = self
             .evm_factory
             .with_activation_admin_address(boot.activation_admin_address)
-            .with_alt_pq_time(boot.rollup_config.alt_pq_time);
+            .with_alt_pq_time(boot.rollup_config.alt_pq_time)
+            .with_alt_sphincs_v2_time(boot.rollup_config.alt_sphincs_v2_time);
         let l1_config = boot.l1_config;
         let rollup_config = Arc::new(boot.rollup_config);
 

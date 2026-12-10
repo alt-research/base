@@ -10,6 +10,11 @@ pub trait Upgrades: EthereumHardforks {
         None
     }
 
+    /// Activation time of the 18-byte hash leanSPHINCS verifier.
+    fn alt_sphincs_v2_time(&self) -> Option<u64> {
+        None
+    }
+
     /// Retrieves [`ForkCondition`] by a [`BaseUpgrade`]. If `fork` is not present, returns
     /// [`ForkCondition::Never`].
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition;
@@ -110,6 +115,11 @@ pub trait Upgrades: EthereumHardforks {
 impl Upgrades for RollupConfig {
     fn alt_pq_time(&self) -> Option<u64> {
         self.alt_pq_time
+    }
+
+    /// Activation time of the 18-byte hash leanSPHINCS verifier.
+    fn alt_sphincs_v2_time(&self) -> Option<u64> {
+        self.alt_sphincs_v2_time
     }
 
     fn fork_condition(&self, fork: BaseUpgrade) -> ForkCondition {

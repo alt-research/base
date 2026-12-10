@@ -23,15 +23,23 @@ pub struct BaseEvmFactory {
     /// Activation registry admin address.
     activation_admin_address: Option<Address>,
     alt_pq_time: Option<u64>,
+    alt_sphincs_v2_time: Option<u64>,
 }
 
 impl BaseEvmFactory {
     /// Creates a new [`BaseEvmFactory`] with the given activation registry admin address.
     pub const fn new(activation_admin_address: Option<Address>) -> Self {
-        Self { activation_admin_address, alt_pq_time: None }
+        Self { activation_admin_address, alt_pq_time: None, alt_sphincs_v2_time: None }
     }
 
     /// Enables the template verifier from this chain's configured L2 timestamp.
+    #[must_use]
+    pub const fn with_alt_sphincs_v2_time(mut self, time: Option<u64>) -> Self {
+        self.alt_sphincs_v2_time = time;
+        self
+    }
+
+    /// Sets the legacy verifier timestamp.
     #[must_use]
     pub const fn with_alt_pq_time(mut self, time: Option<u64>) -> Self {
         self.alt_pq_time = time;
@@ -43,6 +51,9 @@ impl BaseEvmFactory {
         let mut result = ctx.precompiles_for_node(self.activation_admin_address);
         if AltPqVerifier::active(self.alt_pq_time, ctx.block.timestamp) {
             AltPqVerifier::install(&mut result);
+        }
+        if AltPqVerifier::active(self.alt_sphincs_v2_time, ctx.block.timestamp) {
+            AltPqVerifier::install_v2(&mut result);
         }
         result
     }

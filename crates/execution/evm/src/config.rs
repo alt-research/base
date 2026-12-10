@@ -121,7 +121,9 @@ impl<ChainSpec: Upgrades, N: NodePrimitives, R> BaseEvmConfig<ChainSpec, N, R> {
             executor_factory: BaseBlockExecutorFactory::new(
                 receipt_builder,
                 chain_spec,
-                BaseEvmFactory::new(activation_admin_address).with_alt_pq_time(alt_pq_time),
+                BaseEvmFactory::new(activation_admin_address)
+                    .with_alt_pq_time(alt_pq_time)
+                    .with_alt_sphincs_v2_time(chain_spec.as_ref().alt_sphincs_v2_time()),
             ),
             _pd: PhantomData,
         }
